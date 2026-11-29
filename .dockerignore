@@ -1,0 +1,8 @@
+# Docker build-context ignores (build context = repo root; Dockerfile uses `COPY . .`).
+.git
+**/__pycache__
+**/*.pyc
+*.egg-info
+.pytest_cache
+.ruff_cache
+.mypy_cache

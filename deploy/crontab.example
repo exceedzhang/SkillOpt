@@ -1,0 +1,19 @@
+# Nightly Dify -> SkillOpt loop (install with: crontab -e).
+#
+# Runs ONE container per night at 03:00; output appended to /var/log/dify-skill-loop.log.
+#
+# Prereqs:
+#   * image built:  docker build -t dify-skill-loop -f deploy/Dockerfile .
+#   * /etc/dify-skill-loop.env  exports the secrets (see below) — never put them
+#     on the cron line or in the image.
+#   * replace /home/USER with your ABSOLUTE home path: cron has no $HOME.
+#
+# Secrets in /etc/dify-skill-loop.env (chmod 600):
+#   export CLICKHOUSE_PASSWORD="<from ~/langfuse-selfhost/.env>"
+#   export <OPENCODE_PROVIDER_API_KEY>="<e.g. ANTHROPIC_API_KEY value>"
+#
+# BOTH host dirs are persisted under /app/state: .claude/skills (the evolving
+# SKILL.md) and .skillopt-sleep (night state / history).
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+0 3 * * * docker run --rm --network host --env-file /etc/dify-skill-loop.env -v /home/USER/.claude:/app/state/.claude -v /home/USER/.skillopt-sleep:/app/state/.skillopt-sleep dify-skill-loop >> /var/log/dify-skill-loop.log 2>&1

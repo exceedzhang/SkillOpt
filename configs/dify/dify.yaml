@@ -1,0 +1,64 @@
+# Dify -> SkillOpt bridge configuration (consumed by `python -m dify_skill_loop.export`).
+#
+# Secrets are referenced as ${ENV_VAR} and expanded at load time.
+# For the local Langfuse v4 selfhost (~/langfuse-selfhost) set:
+#   export CLICKHOUSE_PASSWORD="$(grep '^CLICKHOUSE_PASSWORD=' ~/langfuse-selfhost/.env | cut -d= -f2)"
+
+project: skillopt-dify
+
+clickhouse:
+  host: localhost
+  port: 8123
+  username: clickhouse
+  password: ${CLICKHOUSE_PASSWORD}
+  database: default
+  table: events_core
+  secure: false
+
+# Dify conversation = root span: CHAIN named "message" with empty parent_span_id.
+trace:
+  root_span_type: CHAIN
+  root_span_name: message
+  trace_name: null   # optional: restrict to one Dify app if the project is shared
+
+etl:
+  lookback_hours: 72
+  max_tasks: 200
+  holdout_fraction: 0.34
+  seed: 42
+
+# The first Dify app is a diagram generator (SVG output, no ground truth),
+# so the default judge is an LLM/rubric judge. Switch to `rule` or `exact`
+# when a task type has checkable output.
+judge:
+  kind: rubric
+  rubric: >-
+    The assistant's final answer should contain a coherent, well-structured
+    response to the user's request. For diagram requests, the answer must
+    describe or produce a diagram whose components and connections match the
+    user's specification (no missing or invented components).
+  checks: []
+  exact: null
+
+redact:
+  enabled: true
+  extra_patterns: []   # extra regexes (in addition to built-in secret patterns)
+
+output:
+  reviewed: false      # flip to true only after human review of the exported tasks
+
+# Human annotations (Langfuse "Annotate" panel) are stored as ClickHouse
+# scores with source=ANNOTATION, keyed by the conversation's session_id.
+#   - a boolean score named "reviewed" marks a session as human-reviewed;
+#     the tasks file is auto-marked reviewed only when EVERY session of
+#     EVERY exported task has a truthy review score (conservative: one
+#     unreviewed session anywhere keeps the gate the sleep cycle enforces).
+#   - a text score named "comment" carries the reviewer's corrected answer;
+#     its string_value becomes that task's exact reference (strongest judge),
+#     overriding the configured rubric/rule judge for that task.
+# Both are read from ClickHouse; disable with `enabled: false`.
+scores:
+  enabled: true
+  source: ANNOTATION
+  review_score_names: [reviewed]
+  reference_score_name: comment

@@ -1,0 +1,19 @@
+# Optional convenience wrapper (build context is the repo root: "..").
+#   docker compose -f deploy/docker-compose.yml build
+#   docker compose -f deploy/docker-compose.yml run --rm dify-skill-loop
+#
+# The nightly cron path (deploy/crontab.example) is the primary scheduling
+# mechanism; this compose file is just a repeatable one-shot / manual runner.
+services:
+  dify-skill-loop:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: dify-skill-loop
+    network_mode: host            # reach local Langfuse ClickHouse on localhost:8123
+    env_file:
+      - ./.env                    # CLICKHOUSE_PASSWORD + opencode provider key
+    volumes:
+      - ${HOME}/.claude:/app/state/.claude
+      - ${HOME}/.skillopt-sleep:/app/state/.skillopt-sleep
+    restart: "no"

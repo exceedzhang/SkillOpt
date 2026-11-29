@@ -55,6 +55,8 @@ docs = ["mkdocs-material>=9.5.0", "mkdocstrings[python]>=0.24.0"]
 # is 5.50.0: earlier gradio 5.x (5.0-5.49) still import HfFolder or don't apply
 # the Blocks theme the same way, so they are not valid supported versions.
 webui = ["gradio>=5.50.0,<7"]
+# Dify bridge: reads a self-hosted Langfuse v4 via its ClickHouse storage
+dify = ["clickhouse-connect>=0.8.0"]
 # Development tools
 dev = ["ruff>=0.4.0", "pytest>=8.0.0"]
 # All optional dependencies (except docs/dev/webui)
@@ -77,10 +79,11 @@ Repository = "https://github.com/microsoft/SkillOpt"
 Issues = "https://github.com/microsoft/SkillOpt/issues"
 
 [tool.setuptools.packages.find]
-# skillopt*      = the research package
-# skillopt_sleep = the open-source Sleep tool (decoupled, zero research dep)
-# skillopt_webui = the Gradio dashboard (installed via the `webui` extra)
-include = ["skillopt", "skillopt.*", "skillopt_sleep", "skillopt_sleep.*", "skillopt_webui", "skillopt_webui.*", "scripts*"]
+# skillopt*         = the research package
+# skillopt_sleep    = the open-source Sleep tool (decoupled, zero research dep)
+# skillopt_webui    = the Gradio dashboard (installed via the `webui` extra)
+# dify_skill_loop   = the Dify -> SkillOpt bridge (optional [dify] extra for clickhouse-connect)
+include = ["skillopt", "skillopt.*", "skillopt_sleep", "skillopt_sleep.*", "skillopt_webui", "skillopt_webui.*", "scripts*", "dify_skill_loop", "dify_skill_loop.*"]
 
 [tool.setuptools.package-data]
 "*" = ["*.md"]
@@ -92,3 +95,11 @@ target-version = "py310"
 [tool.ruff.lint]
 select = ["E", "F", "I", "W"]
 ignore = ["E501"]
+
+# Marker registration only (no addopts/filterwarnings) so `pytest -m e2e`
+# selects the Dify bridge end-to-end test without an unknown-mark warning,
+# while a plain `pytest` run stays unaffected.
+[tool.pytest.ini_options]
+markers = [
+    "e2e: Dify bridge end-to-end (fixture -> export -> real skillopt_sleep dry-run, mock backend); needs the sleep package, no network",
+]
