@@ -57,6 +57,8 @@ docs = ["mkdocs-material>=9.5.0", "mkdocstrings[python]>=0.24.0"]
 webui = ["gradio>=5.50.0,<7"]
 # Dify bridge: reads a self-hosted Langfuse v4 via its ClickHouse storage
 dify = ["clickhouse-connect>=0.8.0"]
+# Langfuse skill registry (publish leg): the langfuse SDK to push/search SKILL.md versions
+langfuse = ["langfuse>=2.0.0"]
 # Development tools
 dev = ["ruff>=0.4.0", "pytest>=8.0.0"]
 # All optional dependencies (except docs/dev/webui)
