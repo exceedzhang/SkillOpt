@@ -70,3 +70,6 @@ tests/launch_*.py
 uv.lock
 # Superpowers smoke runs: raw agent output + local paths, share sanitized excerpts instead
 smoke_results/
+
+# Local planning notes — kept out of git by request
+tasks/plan-langfuse-registry.md
