@@ -1,0 +1,12 @@
+# Langfuse skill registry config — the publish leg (SPEC: Langfuse Skill Registry).
+# Secrets are referenced as ${ENV} and expanded at load time (an unset variable is an
+# error, so a missing credential fails fast instead of a confusing auth error).
+# base_url is the Dify-facing in-network alias for the Langfuse web service.
+base_url: http://langfuse-web
+pk: ${LANGFUSE_PK}
+sk: ${LANGFUSE_SK}
+# The label automation may move. "production" is rejected at config load (human-only).
+stage_label: staging
+# Default tags attached to every published skill (extendable/overridable via --tags).
+tags:
+  - skillopt

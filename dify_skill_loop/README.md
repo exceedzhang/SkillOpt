@@ -134,6 +134,53 @@ zip 结构：根 `SKILL.md`（canonical YAML frontmatter `name`+`description` + 
 
 ---
 
+## 4.5 Langfuse skill registry（publish + consume，新增）
+
+`deploy` 新增 `--registry langfuse`：把学出的 skill 作为 **version** 发布到自建 Langfuse
+的 skill registry（`POST /api/public/skills` + label），并在 Dify 侧用**无代码 OpenAPI
+工具**让 agent 在运行时 search/load 它。`--registry dify`（zip）仍是默认，二者并存。
+详见 `SPEC-langfuse-registry.md`。
+
+### 发布（publish leg，staging 自动 / production 人工）
+```bash
+pip install -e ".[langfuse]"          # 新增可选依赖：langfuse SDK
+export LANGFUSE_PK=... LANGFUSE_SK=...     # configs/dify/langfuse.yaml 会展开
+python -m dify_skill_loop.deploy --registry langfuse \
+    --skill-md <adopted-SKILL.md> --name diagram-svg \
+    --description "生成独立 SVG 架构图" \
+    --label staging --tags skillopt      # 幂等：SKILL.md 内容不变则不建新版本
+python -m dify_skill_loop.deploy --registry langfuse ... --dry-run   # 不联网，只看 payload
+```
+- **idempotent**：先读 `latest` 的 `SKILL.md` sha256，相同则跳过（`created=False`）。
+- **label 策略**：自动化只允许移动 `staging`（`--label production` 直接报错，rc=2）；
+  `production` 由人工在 Langfuse UI 点 label 提升，或显式调用
+  `LangfuseClient.rollback(name, to_label)` 回滚（**永不自动**）。
+- 配置：`configs/dify/langfuse.yaml`（`base_url` 默认 `http://langfuse-web`，pk/sk 走 env）。
+
+### 消费（consume leg，Dify 无代码工具）
+1. Dify → Tools → Import OpenAPI，粘贴
+   `dify_skill_loop/langfuse_tool/langfuse_skills.openapi.yaml`（生成 `search_skills` / `get_skill`）。
+2. Basic auth：username = 公开 key，password = secret key；server 已默认 `http://langfuse-web`
+   （Dify 经 squid SSRF 代理可达，放行 `langfuse-web`）。
+3. （可选）把 `dify_skill_loop/dispatcher_skill/SKILL.md` 作为 skill 挂到 agent，教会它
+   *何时/如何* 调这两个工具（search → get by `production`）。
+
+```
+Langfuse（registry, production label）
+        ▲  search_skills / get_skill（Dify API 工具, HTTP Basic pk:sk）
+   Dify Agent（运行时只读）
+        ▼  读 SKILL.md 内容 → 按它执行
+```
+
+> 运行时一律读 `label=production`；`staging` 仅人工审阅用。工具**只读**，不写 registry。
+
+- **信任边界（prompt-injection）**：agent 会**遵循**它从 `production` 读到的 `SKILL.md`，
+  因此恶意的 production skill 是**指令注入**路径。控制手段是**只有人工能提升到 `production`**
+  （publish 只到 `staging`；此工具只读 GET，不能创建/改 label）。把 `production` 提升视为
+  对「agent 将要遵循什么」的**审阅门**。详见 `langfuse_tool/README.md`。
+
+---
+
 ## 5. 测试
 
 ```bash

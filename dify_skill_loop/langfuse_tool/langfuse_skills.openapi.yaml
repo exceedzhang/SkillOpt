@@ -1,0 +1,175 @@
+openapi: 3.0.0
+info:
+  title: Langfuse Skills
+  version: "1.0"
+  description: >
+    Search and load agent skills (SKILL.md) stored in the self-hosted Langfuse
+    registry (agentskills.io format).
+
+    Two tools are exposed:
+      - search_skills : find skills by keyword (name/description) and/or tag.
+      - get_skill     : fetch one skill's full content by name and label
+                        (default `production`).
+
+    Authentication is HTTP Basic. In Dify, add the project's API key as the
+    username and its secret key as the password (Dify: Settings -> API Keys ->
+    create a key, which yields a public key `pk-lf-...` and a secret key
+    `sk-lf-...`). The base server URL below is the internal Langfuse host
+    reachable from Dify (already on the shared docker network via the squid
+    SSRF proxy, allow-listed with `langfuse-web`).
+servers:
+  - url: http://langfuse-web
+security:
+  - basicAuth: []
+tags:
+  - name: skills
+    description: Read-only access to the Langfuse skill registry.
+paths:
+  /api/public/skills:
+    get:
+      operationId: search_skills
+      summary: Search skills by keyword and/or tag
+      description: >
+        List skills. `search` is a case-insensitive keyword over skill names and
+        their latest-version descriptions; `tag` matches skills carrying that tag.
+        Provide `tag` when the skill category is known, or `search` for a free-text
+        keyword. `limit` bounds the result count (default 50).
+      tags:
+        - skills
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: Case-insensitive keyword over skill name / latest-version description.
+          schema:
+            type: string
+        - name: tag
+          in: query
+          required: false
+          description: Match skills carrying this tag (e.g. `skillopt`).
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of skills to return (default 50).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+      responses:
+        '200':
+          description: Matched skills (metadata only; no file content).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SkillMeta'
+                  meta:
+                    type: object
+                    properties:
+                      hasNextPage:
+                        type: boolean
+  /api/public/skills/{skillName}:
+    get:
+      operationId: get_skill
+      summary: Load one skill's full content
+      description: >
+        Fetch a single skill by its unique name. `label` selects the version to
+        load; use `production` at runtime (the default). `includeContent=true`
+        inlines each file's text, including `SKILL.md`.
+      tags:
+        - skills
+      parameters:
+        - name: skillName
+          in: path
+          required: true
+          description: The skill's unique name (kebab-case), e.g. `generate-architecture-diagram`.
+          schema:
+            type: string
+        - name: label
+          in: query
+          required: false
+          description: Version label to load. Use `production` at runtime; `staging` for review.
+          schema:
+            type: string
+            default: production
+        - name: includeContent
+          in: query
+          required: false
+          description: Inline each file's content (needed to read SKILL.md). Defaults to true here.
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: The loaded skill, including its files (SKILL.md and any supporting files).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SkillVersion'
+        '404':
+          description: Skill (or requested label) does not exist.
+components:
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+  schemas:
+    SkillMeta:
+      type: object
+      description: Skill metadata returned by search (no file content).
+      properties:
+        name:
+          type: string
+          description: Unique skill name.
+        description:
+          type: string
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+        latestVersion:
+          type: string
+          nullable: true
+        productionVersion:
+          type: string
+          nullable: true
+          description: Version currently carrying the `production` label (null if not promoted).
+        latestVersionCreatedAt:
+          type: string
+          format: date-time
+          nullable: true
+    SkillFile:
+      type: object
+      description: One file inside a skill (SKILL.md or a supporting file).
+      properties:
+        path:
+          type: string
+          description: File path inside the skill, e.g. `SKILL.md` or `references/api.md`.
+        content:
+          type: string
+          nullable: true
+          description: File content (present when includeContent=true).
+    SkillVersion:
+      type: object
+      description: A resolved skill version with its files.
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+          description: The concrete version id that the requested label resolved to.
+        tags:
+          type: array
+          items:
+            type: string
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/SkillFile'

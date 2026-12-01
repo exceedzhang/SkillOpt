@@ -145,6 +145,28 @@ class ScoresConfig:
 
 
 @dataclass(frozen=True)
+class LangfuseRegistryConfig:
+    """Connection + label policy for the Langfuse skill registry (publish leg A).
+
+    ``pk``/``sk`` are referenced as ``${LANGFUSE_PK}``/``${LANGFUSE_SK}`` and expanded at
+    load (unset → error). ``stage_label`` is the label automation is allowed to move;
+    ``production`` is rejected up front (SPEC boundary: production is human-only).
+    """
+
+    base_url: str = "http://langfuse-web"
+    pk: str = ""
+    sk: str = ""
+    stage_label: str = "staging"
+    tags: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.base_url:
+            raise ValueError("registry.base_url must be a non-empty string")
+        if self.stage_label == "production":
+            raise ValueError("registry.stage_label must not be 'production'; production is human-only")
+
+
+@dataclass(frozen=True)
 class DifyIntegrationConfig:
     """Top-level bridge configuration (one YAML file)."""
 
@@ -200,3 +222,24 @@ def load_config(path: str | Path) -> DifyIntegrationConfig:
         output=_section(raw, "output", OutputOptions),
         scores=_section(raw, "scores", ScoresConfig),
     )
+
+
+def load_registry_config(path: str | Path) -> LangfuseRegistryConfig:
+    """Load and validate the Langfuse registry config (secrets referenced as ``${ENV}``).
+
+    Raises ``ValueError`` for unknown keys, an empty ``base_url``, a ``production``
+    ``stage_label`` (SPEC boundary), or a ``${VAR}`` placeholder whose variable is unset.
+    """
+    raw: Any = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    if not isinstance(raw, dict):
+        raise ValueError(f"registry config root must be a mapping: {path}")
+    raw = _expand_env(raw)
+    known = {f.name for f in dataclasses.fields(LangfuseRegistryConfig)}
+    unknown = set(raw) - known
+    if unknown:
+        raise ValueError(f"Unknown registry config key(s): {sorted(unknown)}")
+    tags = raw.get("tags", [])
+    if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
+        raise ValueError("registry.tags must be a list of strings")
+    raw = {**raw, "tags": tuple(tags)}
+    return LangfuseRegistryConfig(**raw)
